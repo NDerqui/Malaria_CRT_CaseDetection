@@ -47,6 +47,31 @@ analyse_two_arm_trial <- function(trial_id,
   infections_intervention <- infections %>% filter(run == "Intervention")
 
   rm(infections)
+  gc()
+
+  ## STREAMLINE
+
+  # It's taking ages to analyse... so reduce to one age cohort to do a proof of concept
+
+  infections_control <- infections_control %>% filter(grepl("age_0_5", analysis_population))
+  infections_intervention <- infections_intervention %>% filter(grepl("age_0_5", analysis_population))
+
+  gc()
+
+  # Also, to prove if we can do this mass clearing of infection modifying post-sim...
+  # subscribe the events of one of the nonMDA cohorts around the trial start (+/- 1 week)
+
+  infections_control <- infections_control %>%
+    mutate(state = case_when(grepl("NonMDA2", analysis_population) &
+                               timestep %in% ((trial_start*year - 7):(trial_start*year + 7)) ~ "S",
+                             TRUE ~ state))
+
+  infections_intervention <- infections_intervention %>%
+    mutate(state = case_when(grepl("NonMDA2", analysis_population) &
+                               timestep %in% ((trial_start*year - 7):(trial_start*year + 7)) ~ "S",
+                             TRUE ~ state))
+
+  gc()
 
   ## OUTCOMES (prev and inc)
 
