@@ -29,72 +29,71 @@ analyse_two_arm_trial <- function(trial_id,
   source("functions/trial_effects.R")
   
   ## DATA
-  
+
   # Read the data just with the trial name
-  
+
   file_path <- paste0("outputs/cohort_data/", trial_id, ".csv")
-  
+
   if (file.exists(file_path)) {
-    
+
     infections <- read.csv(file_path)
-  
+
   } else {
-    
+
     infections <- readRDS(paste0("outputs/cohort_data/", trial_id, ".rds"))
   }
-  
+
   infections_control <- infections %>% filter(run == "Control")
   infections_intervention <- infections %>% filter(run == "Intervention")
-  
+
   rm(infections)
-  gc()
-  
+
   ## OUTCOMES (prev and inc)
-  
+
   # Get all true estimates:
   # Instantaneous (prevalence and incidence) and cumulative (only incidence)
-  
+
   estimates_true <- bind_rows(
     infections_control %>% estimate_true_realtime_outcomes() %>% mutate(run = "Control"),
     infections_intervention %>% estimate_true_realtime_outcomes() %>% mutate(run = "Intervention"),
     infections_control %>% estimate_true_aggregate_incidence() %>% mutate(run = "Control"),
     infections_intervention %>% estimate_true_aggregate_incidence() %>% mutate(run = "Intervention")
   )
-  
+
   # Get estimates as if measured with PCD:
   # Use a cross-sectional survey to estimate prevalence (protocol can be modified)
-  
+
   estimates_survey <- bind_rows(
     inject(infections_control %>% estimate_survey_prevalence(trial_start = trial_start, !!!survey_protocol)) %>% mutate(run = "Control"),
     inject(infections_intervention %>% estimate_survey_prevalence(trial_start = trial_start, !!!survey_protocol)) %>% mutate(run = "Intervention")
   )
-  
+
   # Get estimates as if measured with ACD:
   # Use routine visits to estimate incidence (protocol can be modified)
-  
+
   estimates_acd <- bind_rows(
     inject(infections_control %>% estimate_acd_incidence(trial_start = trial_start, !!!acd_protocol)) %>% mutate(run = "Control"),
     inject(infections_intervention %>% estimate_acd_incidence(trial_start = trial_start, !!!acd_protocol)) %>% mutate(run = "Intervention")
   )
-  
+
   # Put all estimates together
-  
+
   estimates_all <- bind_rows(estimates_true, estimates_survey, estimates_acd)
-  
+
   ## PROTECTIVE EFFECT (prev and inc)
-  
+
   # Prepare our estimates to get protective effect sizes
-  
+
   relative_effect <- estimates_all %>%
     tidy_outcomes_for_effect() %>%
     estimate_relative_effect() %>%
     filter(!is.na(mean))
-  
+
   ## SUMARIES (prev and inc across simulations)
-  
+
   # Now that we have calculated effect for each simulation using each sim's prev and inc,
   # we can now get summaries (mean and 95%CI) across simulations for each measure and timestep
-  
+
   possible_grouping_vars <- c(
     "run", "analysis_population", "type_measure", "cluster_id",
     "sim", "timestep", "period", "period_label")
@@ -104,7 +103,7 @@ analyse_two_arm_trial <- function(trial_id,
   measures_labels <- c("Infection Prevalence", "Case Prevalence",
                        "Infection Incidence p.p.day", "Case Incidence p.p.day",
                        "Infection Incidence p.p.year", "Case Incidence p.p.year")
-  
+
   estimates_all <- estimates_all %>%
     select(-any_of(c("n", "person_days_at_risk", "infections", "cases",
                      "new_infections", "new_cases"))) %>%
@@ -120,7 +119,7 @@ analyse_two_arm_trial <- function(trial_id,
            upper_95quant = quantile(value, probs = 0.975, na.rm = TRUE)) %>%
     filter(row_number() == 1) %>% ungroup() %>%
     select(all_of(possible_grouping_vars[!(possible_grouping_vars == "sim")]), measure, mean, lower_95quant, upper_95quant)
-  
+
   estimates_true <- estimates_all %>% filter(grepl("True", type_measure)) %>% select_if(function(x){!all(is.na(x))})
   estimates_acd <- estimates_all %>% filter(grepl("ACD", type_measure)) %>% select_if(function(x){!all(is.na(x))})
   estimates_survey <- estimates_all %>% filter(grepl("Cross", type_measure)) %>% select_if(function(x){!all(is.na(x))})
@@ -186,6 +185,7 @@ analyse_two_arm_trial <- function(trial_id,
 
   # TTE times are relative to trial_start (0 = intervention start),
   # so follow_up_length is the relative total, not the absolute sim end.
+  
   follow_up_days <- (sim_length - trial_start) * year
 
   hazard_ratio <- bind_rows(
@@ -202,7 +202,8 @@ analyse_two_arm_trial <- function(trial_id,
       follow_up_length = follow_up_days, window_years = window_years_hr) %>%
       mutate(type_measure = "Time-to-event w/ ACD visits", measure = "Infection Hazard Ratio")
   ) %>%
-    mutate(effect = 1 - hazard_ratio) %>%
+    mutate(timestep = timestep + trial_start * year,   # This re-scales time to event from trial_start to from sim_start
+           effect = 1 - hazard_ratio) %>%
     group_by(across(c("analysis_population", "type_measure", "measure", "timestep"))) %>%
     mutate(mean = mean(effect, na.rm = TRUE),
            lower_95quant = quantile(effect, probs = 0.025, na.rm = TRUE),
