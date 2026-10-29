@@ -47,6 +47,7 @@ analyse_two_arm_trial <- function(trial_id,
   infections_intervention <- infections %>% filter(run == "Intervention")
   
   rm(infections)
+  gc()
   
   ## OUTCOMES (prev and inc)
   
@@ -183,18 +184,22 @@ analyse_two_arm_trial <- function(trial_id,
   # Uses tte_true_1 / tte_acd_1 (full follow-up from first intervention).
   # window_years_hr controls window size, default 1 year (mirrors aggregate incidence).
 
+  # TTE times are relative to trial_start (0 = intervention start),
+  # so follow_up_length is the relative total, not the absolute sim end.
+  follow_up_days <- (sim_length - trial_start) * year
+
   hazard_ratio <- bind_rows(
     estimate_hazard_ratio_by_sim_windowed(tte_true_1, "time_to_case",      "ever_case",
-      time_inter = trial_start*year, sim_length = sim_length*year, window_years = window_years_hr) %>%
+      follow_up_length = follow_up_days, window_years = window_years_hr) %>%
       mutate(type_measure = "True Time-to-event",          measure = "Case Hazard Ratio"),
     estimate_hazard_ratio_by_sim_windowed(tte_true_1, "time_to_infection", "ever_infected",
-      time_inter = trial_start*year, sim_length = sim_length*year, window_years = window_years_hr) %>%
+      follow_up_length = follow_up_days, window_years = window_years_hr) %>%
       mutate(type_measure = "True Time-to-event",          measure = "Infection Hazard Ratio"),
     estimate_hazard_ratio_by_sim_windowed(tte_acd_1,  "time_to_case",      "ever_case",
-      time_inter = trial_start*year, sim_length = sim_length*year, window_years = window_years_hr) %>%
+      follow_up_length = follow_up_days, window_years = window_years_hr) %>%
       mutate(type_measure = "Time-to-event w/ ACD visits", measure = "Case Hazard Ratio"),
     estimate_hazard_ratio_by_sim_windowed(tte_acd_1,  "time_to_infection", "ever_infected",
-      time_inter = trial_start*year, sim_length = sim_length*year, window_years = window_years_hr) %>%
+      follow_up_length = follow_up_days, window_years = window_years_hr) %>%
       mutate(type_measure = "Time-to-event w/ ACD visits", measure = "Infection Hazard Ratio")
   ) %>%
     mutate(effect = 1 - hazard_ratio) %>%

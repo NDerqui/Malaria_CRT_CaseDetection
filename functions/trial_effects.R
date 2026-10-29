@@ -159,17 +159,18 @@ estimate_hazard_ratio_by_sim <- function(df,
 
 estimate_hazard_ratio_by_sim_windowed <- function(df,
                                                    time_col, event_col,
-                                                   time_inter, sim_length,
+                                                   follow_up_length,
                                                    window_years = 1,
                                                    year_length = 365,
                                                    arm_col = "run", control = "Control",
                                                    covariates = NULL) {
   require(dplyr)
-  
-  # Get the different periods to run the hazard ratio over, based on the window size and total simulation length
+
+  # TTE times are relative to time_inter (0 = intervention start).
+  # follow_up_length is the total relative follow-up in days: (sim_length - trial_start) * year.
 
   window  <- window_years * year_length
-  t_ends  <- seq(time_inter + window, sim_length, by = window)
+  t_ends  <- seq(window, follow_up_length, by = window)
   
   # Calculate HR for each window and bind together into one dfs
 
