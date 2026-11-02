@@ -35,9 +35,22 @@ month <- 30
 # TRIAL CONDITIONS --------------------------------------------------------
 
 
+# Get the list of trial names
+
+names = c("New MDA - Low transmission, seasonal",
+          "New MDA - Med transmission, seasonal",
+          "New MDA - High transmission, seasonal",
+          "New MDA - Low transmission, perennial",
+          "New MDA - Med transmission, perennial",
+          "New MDA - High transmission, perennial")
+
+# Loop for every trial
+
+for (trial in 1:length(names)) {
+
 # Get the general conditions from the metadata, which we load with trial name
 
-trial_name <- "High transmission, seasonal"
+trial_name <- names[trial]
 metadata <- load_trial_metadata(trial_name)
 
 trial_id <- metadata$trial_id
@@ -108,7 +121,7 @@ save_two_arm_trial_plots(
   sim_length = sim_length,
   trial_title = trial_name
 )
-
+}
 
 
 # PROTOCOLS ---------------------------------------------------------------
@@ -126,14 +139,38 @@ visits <- c(2, 4, 8)
 visits_period <- c(2, 4, 7)
 
 # Read cohort data once
+
 infections_proto <- if (file.exists(paste0("outputs/cohort_data/", trial_id, ".csv"))) {
+  
   read.csv(paste0("outputs/cohort_data/", trial_id, ".csv"))
-} else {
-  readRDS(paste0("outputs/cohort_data/", trial_id, ".rds"))
-}
+
+  } else {
+  
+    readRDS(paste0("outputs/cohort_data/", trial_id, ".rds"))
+  }
+
+# PRepare data and clear
+
 infections_proto_control      <- infections_proto %>% filter(run == "Control")
 infections_proto_intervention  <- infections_proto %>% filter(run == "Intervention")
-rm(infections_proto); gc()
+rm(infections_proto)
+
+gc()
+
+# Also, to prove if we can do this mass clearing of infection modifying post-sim...
+# subscribe the events of one of the nonMDA cohorts around the trial start (+/- 1 week)
+
+infections_proto_control <- infections_proto_control %>%
+  mutate(state = case_when(grepl("NonMDA2", analysis_population) &
+                             timestep %in% ((trial_start*year - 7):(trial_start*year + 7)) ~ "S",
+                           TRUE ~ state))
+
+infections_proto_intervention <- infections_proto_intervention %>%
+  mutate(state = case_when(grepl("NonMDA2", analysis_population) &
+                             timestep %in% ((trial_start*year - 7):(trial_start*year + 7)) ~ "S",
+                           TRUE ~ state))
+
+gc()
 
 results_protocol_test <- data.frame()
 
