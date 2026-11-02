@@ -89,56 +89,6 @@ estimate_true_realtime_outcomes <- function(df) {
   return(result)
 }
 
-# Same as above adding age group
-
-estimate_true_realtime_outcomes_by_age <- function(df) {
-  
-  require(dplyr)
-  
-  grouping_vars <- c("analysis_population", "cluster_id", "timestep", "sim", "age_at_time_year")
-  
-  # Prepare data once before grouped calcs
-  # then get prevalence and incidence each timestep
-  
-  result <- df %>%
-    # To ensure timings of transitions come okay...
-    arrange(analysis_population, sim, cluster_id, individual_index, timestep) %>%
-    ## Get no. at risk in this timestep considering prev timstep:
-    # To later get no. at risk, get the state at our prior timestep.
-    # No at risk of incident infection won't include infected in previous timestep.
-    group_by(analysis_population, sim, cluster_id, individual_index) %>%
-    mutate(prev_state = lag(state)) %>%
-    ungroup() %>%
-    ## Ready for the each timestep calcs
-    # Filter to each timestep and remove everyone dead by then (for denom)
-    group_by(across(all_of(grouping_vars))) %>%
-    filter(is.na(timestep_died) | timestep_died > timestep) %>%
-    # Get some basic counts
-    mutate(n = n()) %>%
-    mutate(person_days_at_risk = sum(!(prev_state %in% c("U", "A", "D", "Tr")))) %>%
-    mutate(infections = sum(infected_at_time)) %>%
-    mutate(cases = sum(case_at_time)) %>%
-    mutate(new_infections = sum(new_infection_at_time)) %>%
-    mutate(new_cases = sum(new_case_at_time)) %>%
-    # Incidence and Prevalence calcs
-    mutate(prevalence_infection = infections/n) %>%
-    mutate(prevalence_case = cases/n) %>%
-    mutate(incidence_ppd_infection = new_infections/person_days_at_risk) %>%
-    mutate(incidence_ppd_case = new_cases/person_days_at_risk) %>%
-    mutate(incidence_ppy_infection = new_infections/(person_days_at_risk/365)) %>%
-    mutate(incidence_ppy_case = new_cases/(person_days_at_risk/365)) %>%
-    # Cleaning
-    filter(row_number() == 1) %>% ungroup() %>%
-    mutate(type_measure = "True Instantaneous") %>%
-    select(type_measure, all_of(grouping_vars), n, person_days_at_risk,
-           infections, cases, new_infections, new_cases,
-           prevalence_infection, prevalence_case,
-           incidence_ppd_infection, incidence_ppd_case,
-           incidence_ppy_infection, incidence_ppy_case)
-  
-  return(result)
-}
-
 # AGGREGATED INCIDENCE OVER FOLLOW-UP PERIODS
 # Main diff: instead each timestep, each row will represent aggregate new infections in a period
 
