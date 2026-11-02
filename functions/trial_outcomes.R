@@ -26,7 +26,10 @@
   df %>%
     group_by(across(all_of(id_cols))) %>%
     mutate(
+      # Detect the first infection of an individual and assign timestep of such first infection
       .first_t  = suppressWarnings(min(timestep[.data[[detection_col]] > 0], na.rm = TRUE)),
+      # For each timestep, flag if this is after the first infection
+      # (If it is, individual is censored from that timestep onward)
       .censored = is.finite(.first_t) & timestep > .first_t
     ) %>%
     ungroup()
@@ -37,6 +40,8 @@
                                                     "cluster_id", "individual_index")) {
   df %>%
     .flag_post_detection(detection_col = detection_col, id_cols = id_cols) %>%
+    # Eliminate all rows that are flagged as censored
+    # (i.e., eliminate rows of an individual after their first detection)
     filter(!.censored) %>%
     select(-.censored, -.first_t)
 }
