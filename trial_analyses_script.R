@@ -121,7 +121,9 @@ save_two_arm_trial_plots(
   sim_length = sim_length,
   trial_title = trial_name
 )
+rm(trial_results); gc()
 }
+
 
 
 # PROTOCOLS ---------------------------------------------------------------
