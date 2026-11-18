@@ -16,7 +16,9 @@ analyse_two_arm_trial <- function(trial_id,
                                   # Protocols for PCD and ACD
                                   survey_protocol, acd_protocol,
                                   # Hazard ratio window (in years; mirrors aggregate incidence periods)
-                                  window_years_hr = 1) {
+                                  window_years_hr = 1,
+                                  # Age cohorts of interest
+                                  cohorts_of_interest = NULL) {
   
   year <- 365
   require(rlang)
@@ -51,10 +53,16 @@ analyse_two_arm_trial <- function(trial_id,
 
   ## STREAMLINE
 
-  # It's taking ages to analyse... so reduce to one age cohort to do a proof of concept
-
-  infections_control <- infections_control %>% filter(grepl("age_0_5", analysis_population))
-  infections_intervention <- infections_intervention %>% filter(grepl("age_0_5", analysis_population))
+  # Put an option to filter to certain age groups (e.g., 0-5 years) if needed for analysis
+  
+  if (!is.null(cohorts_of_interest)) {
+    
+    infections_control <- infections_control %>%
+      filter(analysis_population %in% cohorts_of_interest)
+    infections_intervention <- infections_intervention %>%
+      filter(analysis_population %in% cohorts_of_interest)
+    
+  }
 
   gc()
 
