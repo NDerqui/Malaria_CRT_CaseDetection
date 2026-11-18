@@ -18,7 +18,9 @@ analyse_two_arm_trial <- function(trial_id,
                                   # Hazard ratio window (in years; mirrors aggregate incidence periods)
                                   window_years_hr = 1,
                                   # Age cohorts of interest
-                                  cohorts_of_interest = NULL) {
+                                  cohorts_of_interest = NULL,
+                                  # Window to clear of infection post-trial start (3 months?)
+                                  window_clear_infection = 3*30) {
   
   year <- 365
   require(rlang)
@@ -66,17 +68,19 @@ analyse_two_arm_trial <- function(trial_id,
 
   gc()
 
-  # Also, to prove if we can do this mass clearing of infection modifying post-sim...
-  # subscribe the events of one of the nonMDA cohorts around the trial start (+/- 1 week)
+  # Also, two possible ways of clearing of infection for trial:
+  # With MDA in the sim, or subscribing artificially the status of a cohort.
+  
+  # Here, subscribe the events of one of the cohorts that did not receive MDA (termed Artificial MDA)
 
   infections_control <- infections_control %>%
-    mutate(state = case_when(grepl("NonMDA2", analysis_population) &
-                               timestep %in% ((trial_start*year - 7):(trial_start*year + 7)) ~ "S",
+    mutate(state = case_when(grepl("ArtMDA", analysis_population) &
+                               timestep %in% ((trial_start*year - 7):(trial_start*year + window_clear_infection)) ~ "S",
                              TRUE ~ state))
 
   infections_intervention <- infections_intervention %>%
-    mutate(state = case_when(grepl("NonMDA2", analysis_population) &
-                               timestep %in% ((trial_start*year - 7):(trial_start*year + 7)) ~ "S",
+    mutate(state = case_when(grepl("ArtMDA", analysis_population) &
+                               timestep %in% ((trial_start*year - 7):(trial_start*year + window_clear_infection)) ~ "S",
                              TRUE ~ state))
 
   gc()
