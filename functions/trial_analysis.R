@@ -148,7 +148,12 @@ analyse_two_arm_trial <- function(trial_id,
     pivot_longer(-any_of(possible_grouping_vars),
                  names_to = "measure", values_to = "value") %>%
     # Refactor measure to have a more readable label for plotting
-    mutate(measure = factor(measure, levels = measures, labels = measures_labels)) %>%
+    mutate(measure = factor(measure, levels = measures, labels = measures_labels))
+
+  # Cluster-level variation (k) and power — computed before aggregation across sims
+  cluster_variation <- estimate_cluster_variation(estimates_all, trial_start = trial_start)
+
+  estimates_all <- estimates_all %>%
     # Create mean and 95%CI across simulations
     group_by(across(c(all_of(possible_grouping_vars[!(possible_grouping_vars == "sim")]), "measure"))) %>%
     mutate(mean = mean(value, na.rm = TRUE),
@@ -267,7 +272,8 @@ analyse_two_arm_trial <- function(trial_id,
     tte_acd_2 = tte_acd_2,
     relative_effect = relative_effect,
     hazard_ratio = hazard_ratio,
-    all_effects = bind_rows(relative_effect, hazard_ratio)
+    all_effects = bind_rows(relative_effect, hazard_ratio),
+    cluster_variation = cluster_variation
   )
 }
 
