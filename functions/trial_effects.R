@@ -196,3 +196,93 @@ estimate_hazard_ratio_by_sim_windowed <- function(df,
       mutate(timestep = t_end)
   }))
 }
+
+
+# CLUSTER-LEVEL VARIATION (k) AND POWER
+#
+# Computes from per-cluster per-sim outcome data:
+#   k = sd(cluster_values) / mean(cluster_values) per arm per timepoint
+#   power = fraction of sims where t-test is significant across arms
+#
+# INPUT: estimates_all in pivoted long form, before aggregation across sims.
+#   Columns: run, analysis_population, type_measure, cluster_id, sim, timestep, measure, value.
+# OUTPUT: one row per (run, analysis_population, type_measure, timestep, measure) with
+#         k columns (per arm) and power columns (across arms, repeated per run).
+
+estimate_cluster_variation <- function(df, trial_start, year = 365) {
+
+  require(dplyr)
+  require(tidyr)
+
+  # True instantaneous runs from t=0 — keep pre-trial as baseline.
+  # All other types (survey, ACD, aggregate) only exist post-trial-start anyway.
+  df <- dplyr::filter(df,
+    !is.na(value),
+    is.finite(value),
+    grepl("True Instantaneous", type_measure) | timestep >= trial_start * year
+  )
+
+  group_time_vars <- c("analysis_population", "type_measure", "sim", "timestep", "measure")
+
+  # k per arm, per sim, per timepoint
+
+  k_by_sim <- dplyr::group_by(df,
+    dplyr::across(dplyr::all_of(c("run", group_time_vars))))
+  k_by_sim <- dplyr::summarise(k_by_sim,
+    k          = stats::sd(value, na.rm = TRUE) / mean(value, na.rm = TRUE),
+    n_clusters = dplyr::n_distinct(cluster_id),
+    .groups    = "drop")
+
+  k_summary <- dplyr::group_by(k_by_sim,
+    dplyr::across(dplyr::all_of(c("run", group_time_vars[group_time_vars != "sim"]))))
+  k_summary <- dplyr::summarise(k_summary,
+    k_mean     = mean(k,    na.rm = TRUE),
+    k_lower    = quantile(k, probs = 0.025, na.rm = TRUE),
+    k_upper    = quantile(k, probs = 0.975, na.rm = TRUE),
+    n_clusters = mean(n_clusters, na.rm = TRUE),
+    .groups    = "drop")
+
+  # Power: two-sample Welch t-test on cluster-level values per sim per timepoint
+
+  df_wide <- dplyr::select(df,
+    dplyr::all_of(c(group_time_vars, "cluster_id", "run", "value")))
+  df_wide <- tidyr::pivot_wider(df_wide,
+    names_from  = "run",
+    values_from = "value")
+
+  power_by_sim <- dplyr::group_by(df_wide,
+    dplyr::across(dplyr::all_of(group_time_vars)))
+  power_by_sim <- dplyr::group_modify(power_by_sim, function(.x, .y) {
+    ctrl <- .x$Control[is.finite(.x$Control)]
+    intv <- .x$Intervention[is.finite(.x$Intervention)]
+    if (length(ctrl) < 2 || length(intv) < 2) {
+      return(data.frame(significant_any = NA_real_, significant_benefit = NA_real_))
+    }
+    tt <- tryCatch(
+      stats::t.test(ctrl, intv, var.equal = FALSE),
+      error = function(e) NULL
+    )
+    if (is.null(tt)) {
+      return(data.frame(significant_any = NA_real_, significant_benefit = NA_real_))
+    }
+    data.frame(
+      significant_any     = tt$p.value < 0.05,
+      significant_benefit = tt$p.value < 0.05 && mean(intv, na.rm = TRUE) < mean(ctrl, na.rm = TRUE)
+    )
+  })
+  power_by_sim <- dplyr::ungroup(power_by_sim)
+
+  power_summary <- dplyr::group_by(power_by_sim,
+    dplyr::across(dplyr::all_of(group_time_vars[group_time_vars != "sim"])))
+  power_summary <- dplyr::summarise(power_summary,
+    power_any     = mean(significant_any,     na.rm = TRUE),
+    power_benefit = mean(significant_benefit, na.rm = TRUE),
+    n_sim         = sum(!is.na(significant_any)),
+    .groups       = "drop")
+
+  # k has a `run` column (per arm); power does not (compares across arms).
+  # Join on shared identifiers — power columns repeat per run row.
+
+  dplyr::left_join(k_summary, power_summary,
+    by = c("analysis_population", "type_measure", "timestep", "measure"))
+}
