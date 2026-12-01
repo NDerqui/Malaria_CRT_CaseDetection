@@ -303,4 +303,5 @@ save_two_arm_trial <- function(trial_results, trial_slug) {
   write.csv(trial_results$relative_effect, file = paste0("outputs/estimates/effect_size/", trial_slug, "_relative_effect.csv"), row.names = FALSE)
   write.csv(trial_results$hazard_ratio, file = paste0("outputs/estimates/effect_size/", trial_slug, "_hazard_ratio.csv"), row.names = FALSE)
   write.csv(trial_results$all_effects, file = paste0("outputs/estimates/effect_size/", trial_slug, "_all_effects.csv"), row.names = FALSE)
+  write.csv(trial_results$cluster_variation, file = paste0("outputs/estimates/cluster_variation/", trial_slug, "_cluster_variation.csv"), row.names = FALSE)
 }

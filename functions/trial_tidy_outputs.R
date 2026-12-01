@@ -27,12 +27,14 @@ make_output_dirs <- function() {
     "outputs/estimates/time_to_event",
     "outputs/estimates/effect_size",
     "outputs/estimates/protocol_tests",
+    "outputs/estimates/cluster_variation",
     
     "outputs/plots/cohort",
     "outputs/plots/prevalence_incidence",
     "outputs/plots/time_to_event",
     "outputs/plots/effect_size",
-    "outputs/plots/protocol_tests"
+    "outputs/plots/protocol_tests",
+    "outputs/plots/cluster_variation"
   )
   
   lapply(dirs, dir.create, recursive = TRUE, showWarnings = FALSE)

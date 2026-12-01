@@ -370,6 +370,111 @@ plot_time_to_event_pair <- function(tte_df, sim_length, trial_title, x_label) {
 
 
 
+# CLUSTER VARIATION AND POWER ---------------------------------------------
+
+
+## k (coefficient of variation) over time per arm, by outcome type.
+## Ribbon = 95% CI across sims; line = mean k.
+
+plot_k_by_outcome <- function(cluster_variation, key_intervention_time, sim_length, trial_title,
+                               measures_to_show = c("Infection Prevalence", "Case Prevalence",
+                                                    "Infection Incidence p.p.year", "Case Incidence p.p.year")) {
+
+  year <- 365
+  require(ggplot2)
+  require(dplyr)
+  require(ggh4x)
+  require(rcartocolor)
+
+  df <- cluster_variation %>%
+    filter(!is.na(k_mean), is.finite(k_mean),
+           as.character(measure) %in% measures_to_show) %>%
+    tidy_plot_labels()
+
+  run_colors <- carto_pal(name = "Safe")[c(11, 10)]
+
+  ggplot(df, aes(x = timestep, y = k_mean, color = run, fill = run,
+                 group = interaction(run, type_measure))) +
+    geom_ribbon(aes(ymin = k_lower, ymax = k_upper), alpha = 0.2, color = NA) +
+    geom_line(linewidth = 0.8) +
+    geom_vline(xintercept = key_intervention_time * year, color = "firebrick", linetype = "dashed") +
+    scale_color_manual(values = run_colors) +
+    scale_fill_manual(values  = run_colors) +
+    scale_x_continuous(breaks = seq(0, sim_length * year, by = year), labels = 0:sim_length) +
+    labs(x = "Year", y = "k (coefficient of variation)",
+         title = paste0(trial_title, ": Cluster heterogeneity (k) by outcome type")) +
+    theme_bw() +
+    theme(legend.position = "bottom", legend.title = element_blank()) +
+    ggh4x::facet_grid2(type_measure + measure ~ analysis_population, scales = "free_y", independent = "y")
+}
+
+
+## Power comparison across all outcome types.
+## Solid line = power_benefit (significant AND beneficial); dashed = power_any.
+## Grey dotted = 80% power reference. True Instantaneous excluded (not a trial endpoint).
+
+plot_power_comparison <- function(cluster_variation, hazard_ratio,
+                                   key_intervention_time, sim_length, trial_title,
+                                   cv_measures = c("Infection Prevalence", "Case Prevalence",
+                                                   "Infection Incidence p.p.year", "Case Incidence p.p.year")) {
+
+  year <- 365
+  require(ggplot2)
+  require(dplyr)
+  require(tidyr)
+  require(ggh4x)
+  require(rcartocolor)
+
+  # From cluster_variation: one row per comparison (not per arm); exclude instantaneous
+  cv <- cluster_variation %>%
+    filter(as.character(measure) %in% cv_measures,
+           !grepl("True Instantaneous", type_measure),
+           !is.na(power_any)) %>%
+    distinct(analysis_population, type_measure, timestep, measure, power_any, power_benefit, n_sim)
+
+  # From hazard_ratio: TTE-based power
+  hr <- hazard_ratio %>%
+    filter(!is.na(power_any), grepl("Hazard", measure)) %>%
+    select(analysis_population, type_measure, timestep, measure, power_any, power_benefit, n_sim)
+
+  df <- bind_rows(cv, hr) %>%
+    tidy_plot_labels() %>%
+    pivot_longer(cols = c("power_any", "power_benefit"),
+                 names_to = "power_type", values_to = "power") %>%
+    mutate(
+      power_type = case_when(
+        power_type == "power_any"     ~ "Any direction",
+        power_type == "power_benefit" ~ "Benefit only"
+      ),
+      endpoint = case_when(
+        grepl("Infect", as.character(measure)) ~ "Infection endpoint",
+        TRUE ~ "Case endpoint"
+      )
+    )
+
+  n_types     <- dplyr::n_distinct(df$type_measure)
+  type_colors <- carto_pal(name = "Safe")[seq_len(n_types)]
+
+  ggplot(df, aes(x = timestep, y = power,
+                 color = type_measure,
+                 linetype = power_type,
+                 group = interaction(type_measure, power_type))) +
+    geom_line(linewidth = 0.8) +
+    geom_vline(xintercept = key_intervention_time * year, color = "firebrick", linetype = "dashed") +
+    geom_hline(yintercept = 0.8, linetype = "dotted", color = "grey40") +
+    scale_color_manual(values = type_colors) +
+    scale_linetype_manual(values = c("Any direction" = "dashed", "Benefit only" = "solid")) +
+    scale_x_continuous(breaks = seq(0, sim_length * year, by = year), labels = 0:sim_length) +
+    scale_y_continuous(labels = scales::percent, limits = c(0, 1)) +
+    labs(x = "Year", y = "Power",
+         title = paste0(trial_title, ": Power by outcome type"),
+         color = "Outcome type", linetype = "Significance") +
+    theme_bw() +
+    theme(legend.position = "bottom") +
+    ggh4x::facet_grid2(analysis_population ~ endpoint)
+}
+
+
 # WRAPPER -----------------------------------------------------------------
 
 
@@ -497,4 +602,30 @@ save_two_arm_trial_plots <- function(trial_results, trial_slug,
       )
     }
   }
+
+
+  ## Cluster heterogeneity (k) and power comparison
+
+  save_plot(
+    plot_k_by_outcome(
+      cluster_variation     = trial_results$cluster_variation,
+      key_intervention_time = key_intervention_time,
+      sim_length            = sim_length,
+      trial_title           = trial_title
+    ),
+    paste0("outputs/plots/cluster_variation/", trial_slug, "_k_by_outcome.png"),
+    height = 10
+  )
+
+  save_plot(
+    plot_power_comparison(
+      cluster_variation     = trial_results$cluster_variation,
+      hazard_ratio          = trial_results$hazard_ratio,
+      key_intervention_time = key_intervention_time,
+      sim_length            = sim_length,
+      trial_title           = trial_title
+    ),
+    paste0("outputs/plots/cluster_variation/", trial_slug, "_power_comparison.png"),
+    height = 8
+  )
 }
