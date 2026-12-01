@@ -15,13 +15,13 @@
 # First, a function to save plots with
 # (default) width and height, and a resolution of 1200 dpi.
 
-save_plot <- function(plot, filename, width = 12, height = 8) {
-  
-  png(filename = filename, width = width, height = height, units = "in", res = 1200)
+save_plot <- function(plot, filename, width = 12, height = 8, res = 300) {
+
+  png(filename = filename, width = width, height = height, units = "in", res = res)
   print(plot)
   dev.off()
 
-  }
+}
 
 # Shared label-tidying helper: clean population names, order facets consistently.
 # Apply to any df before plotting to avoid repeating this block in every function.
