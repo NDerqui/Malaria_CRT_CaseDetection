@@ -235,115 +235,120 @@ estimate_acd_incidence <- function(df, trial_start,
                                    followup_period_year = 1,
                                    followup_end = max(df$timestep, na.rm = TRUE),
                                    censor_after_detection = TRUE) {
-  
+
   require(dplyr)
   year <- 365
-  
-  # Before getting any incidence estimate,
-  # need to prepare data flagging for each indv and timestep their previous state.
-  
+
+  # Compute prev_state on the full dataset before any subsetting.
+  # This is critical: the denominator (person_days_at_risk) must come from
+  # the full follow-up period, not just the ACD visit catchment windows.
   df <- df %>%
-    # To ensure timings of transitions come okay...
     arrange(analysis_population, sim, cluster_id, individual_index, timestep) %>%
-    ## For incidence calcs:
-    # get no. at risk at each timestep considering prev timstep.
-    # No at risk of incident infection won't include infected in previous timestep.
     group_by(analysis_population, sim, cluster_id, individual_index) %>%
     mutate(prev_state = lag(state)) %>%
     ungroup()
-    
-  # Subset to the timepoints of the Active Case Detection routine visits.
-  # For incidence calcs we want a "catchment period" too:
-  # include new infections in last x days to model "tested for malaria if fever <48 h"
-  
-  # IMP: routine visits passed as week measure (7 days)
-  
-  routine_visits_times <- (trial_start*year + routine_visits_in_weeks*7)
-  # Get all events happening in interval (each_timepoint - days_catchment):each_timestep
-  routine_visits_timesteps <- unlist( 
-    lapply(routine_visits_times,
-           function(routine_visits_times){
-             return((routine_visits_times - days_catchment):routine_visits_times)}))
-  # But then we want to aggregate all events happening in the interval to each routine visit time
-  # Do so with an equivalence data frame (each visit timestep duplicated according to no of days in interval)
-  time_eq <- data.frame(timestep = routine_visits_timesteps,
-                        timestep_agg = unlist(lapply(routine_visits_times, rep, times = (1+days_catchment))))
-  
-  df <- df %>%
-    filter(timestep %in% routine_visits_timesteps) %>%
-    merge(time_eq) %>% select(-timestep) %>% rename(timestep = timestep_agg)
 
-  # Censor each individual after their first detection at an ACD visit (optional).
-  # Applied here so "detected" means detected at a visit, not at any true infection timestep.
+  # --- Period definitions ---
+  # IMP: followup period passed as year measure, i.e. 6 month = 0.5 year
+  followup_period_days <- followup_period_year * year
+  number_periods <- round((followup_end - trial_start*year) / (followup_period_year*year))
+  periods <- data.frame(
+    period = 1:number_periods,
+    period_label = paste0(
+      seq(0, by = followup_period_year*12, length.out = number_periods), "-",
+      seq(followup_period_year*12, by = followup_period_year*12, length.out = number_periods),
+      " months"))
+
+  # --- PATH A: full data for DENOMINATOR ---
+  # Keeps every day of follow-up so person_days_at_risk reflects the whole period.
+  df_full <- df %>%
+    filter(timestep >= trial_start*year) %>%
+    mutate(period = pmin(
+      floor((timestep - trial_start*year) / followup_period_days) + 1,
+      number_periods)) %>%
+    merge(periods)
+
+  # --- PATH B: visit-window data for NUMERATOR ---
+  # IMP: routine visits passed as week measure (7 days)
+  routine_visits_times     <- (trial_start*year + routine_visits_in_weeks*7)
+  routine_visits_timesteps <- unlist(
+    lapply(routine_visits_times, function(t) (t - days_catchment):t))
+  time_eq <- data.frame(
+    timestep     = routine_visits_timesteps,
+    timestep_agg = unlist(lapply(routine_visits_times, rep, times = (1 + days_catchment))))
+
+  df_visits <- df %>%
+    filter(timestep %in% routine_visits_timesteps) %>%
+    merge(time_eq) %>% select(-timestep) %>% rename(timestep = timestep_agg) %>%
+    filter(timestep >= trial_start*year) %>%
+    mutate(period = pmin(
+      floor((timestep - trial_start*year) / followup_period_days) + 1,
+      number_periods)) %>%
+    merge(periods)
+
+  # --- Censoring ---
+  # First-detection times are identified from ACD visits only, then applied to both paths
+  # so that person-time and event counts are censored consistently.
   if (censor_after_detection) {
-    df <- .apply_detection_censoring(df)
+    first_det <- df_visits %>%
+      filter(new_infection_at_time > 0) %>%
+      group_by(analysis_population, sim, cluster_id, individual_index) %>%
+      summarise(first_detection_t = min(timestep), .groups = "drop")
+
+    # Drop days after first ACD detection from denominator path
+    df_full <- df_full %>%
+      left_join(first_det,
+                by = c("analysis_population", "sim", "cluster_id", "individual_index")) %>%
+      filter(is.na(first_detection_t) | timestep <= first_detection_t) %>%
+      select(-first_detection_t)
+
+    # Drop visit rows after first ACD detection from numerator path
+    df_visits <- .apply_detection_censoring(df_visits)
   }
 
-  # Because this is incidence calculation, we want to estimate incidence over period of time.
-  
-  # Define how many periods we will have considering length of followup_period.
-  # IMP: followup period passed as year measure, i.e. 6 month = 0.5 year
-  
-  number_periods <- round((followup_end - trial_start*year) / (followup_period_year*year))
-  
-  periods <- data.frame(period = 1:number_periods,
-                        period_label = paste0(
-                          seq(0, by = followup_period_year*12, length.out = number_periods),
-                          "-",
-                          seq(followup_period_year*12, by = followup_period_year*12, length.out = number_periods),
-                          " months"
-                        ))
-  
-  # Identifying to which period does each timestep belong to
-  
-  followup_period_days <- followup_period_year * year
-  
-  df <- df %>%
-    # Only follow up from trial start
-    filter(timestep >= trial_start*year) %>%
-    # Getting period for each timestep
-    mutate(
-      period = pmin(
-        floor((timestep - trial_start*year)/followup_period_days) + 1, # Add a one so that periods don't start at zero
-        number_periods # pmin so that last timestep doesn't get assigned to other period out of a bad denominator
-      )
-    ) %>% merge(periods)
-  
-  # Prepare data once before grouped calcs
-  # then get aggregated incidence for each period
-  
   grouping_vars <- c("analysis_population", "cluster_id", "period", "sim")
-  
-  result <- df %>%
-    ## Ready for the each period calcs
-    # Filter to each timestep and remove everyone dead by then (for denom)
+
+  # --- Denominator: person-time from the full follow-up data ---
+  denom <- df_full %>%
     group_by(across(all_of(grouping_vars))) %>%
     filter(is.na(timestep_died) | timestep_died > timestep) %>%
-    # Get some basic counts
-    mutate(n = n()) %>%
-    mutate(person_days_at_risk = sum(!(prev_state %in% c("U", "A", "D", "Tr")))) %>%
-    mutate(new_infections = sum(new_infection_at_time)) %>%
-    mutate(new_cases = sum(new_case_at_time)) %>%
-    # Incidence 
-    mutate(incidence_ppd_infection = new_infections/person_days_at_risk) %>%
-    mutate(incidence_ppd_case = new_cases/person_days_at_risk) %>%
-    mutate(incidence_ppy_infection = new_infections/(person_days_at_risk/365)) %>%
-    mutate(incidence_ppy_case = new_cases/(person_days_at_risk/365)) %>%
-    # Get the last timestep of each period to plot
-    mutate(timestep = max(timestep)) %>%
-    # Cleaning
-    filter(row_number() == 1) %>% ungroup() %>%
-    mutate(type_measure = paste(paste0("ACD every ", routine_visits_in_weeks[1], " weeks"),
-                                paste0("with ", days_catchment, " days window,"),
-                                paste("aggr. over ", followup_period_year*12, " mos."),
-                                sep = "\n")) %>%
+    summarise(
+      n                   = n_distinct(individual_index),
+      person_days_at_risk = sum(!(prev_state %in% c("U", "A", "D", "Tr"))),
+      .groups = "drop")
+
+  # --- Numerator: ACD-detected events from visit-window data ---
+  numer <- df_visits %>%
+    group_by(across(all_of(grouping_vars))) %>%
+    filter(is.na(timestep_died) | timestep_died > timestep) %>%
+    summarise(
+      new_infections = sum(new_infection_at_time),
+      new_cases      = sum(new_case_at_time),
+      timestep       = max(timestep),
+      .groups = "drop")
+
+  # --- Join and compute rates ---
+  result <- numer %>%
+    left_join(denom, by = grouping_vars) %>%
+    left_join(periods, by = "period") %>%
+    mutate(
+      incidence_ppd_infection = new_infections / person_days_at_risk,
+      incidence_ppd_case      = new_cases      / person_days_at_risk,
+      incidence_ppy_infection = new_infections / (person_days_at_risk / 365),
+      incidence_ppy_case      = new_cases      / (person_days_at_risk / 365)
+    ) %>%
+    mutate(type_measure = paste(
+      paste0("ACD every ", routine_visits_in_weeks[1], " weeks"),
+      paste0("with ", days_catchment, " days window,"),
+      paste("aggr. over ", followup_period_year*12, " mos."),
+      sep = "\n")) %>%
     select(analysis_population, type_measure, timestep, sim,
            cluster_id, period, period_label,
            n, person_days_at_risk,
            new_infections, new_cases,
            incidence_ppd_infection, incidence_ppd_case,
            incidence_ppy_infection, incidence_ppy_case)
-  
+
   return(result)
 }
 
