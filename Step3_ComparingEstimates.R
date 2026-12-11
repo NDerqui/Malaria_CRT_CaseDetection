@@ -33,7 +33,7 @@ month <- 30
 
 # Folder
 
-dir.create("outputs/paper")
+dir.create("outputs/summary_figs")
 
 
 #### Data ####
@@ -230,7 +230,7 @@ fig_1f <- main_effect_all %>%
 panel_A <- ggarrange(fig_1a_I, fig_1a_II, nrow = 2, labels = c("A", ""))
 panel_C <- ggarrange(fig_1c_I, fig_1c_II, nrow = 2, labels = c("C", ""))
 
-png("outputs/paper/fig_1.png", height = 12, width = 18, res = 1200, units = "in")
+png("outputs/summary_figs/fig_1.png", height = 12, width = 18, res = 1200, units = "in")
 ggarrange(panel_A, panel_C, fig_1e,
           fig_1b,  fig_1d,  fig_1f,
           ncol = 3, nrow = 2, labels = c("", "", "E", "B", "D", "F"),
@@ -362,7 +362,7 @@ fig_2d <- main_effect %>%
 
 ## All
 
-png("outputs/paper/fig_2.png", height = 11, width = 15, res = 1200, units = "in")
+png("outputs/summary_figs/fig_2.png", height = 11, width = 15, res = 1200, units = "in")
 ggarrange(fig_2a, fig_2b,
           fig_2c, fig_2d,
           ncol = 2, nrow = 2, labels = c("A", "B", "C", "D"))
@@ -443,7 +443,7 @@ fig_3 <- ggplot(f3_plot, aes(x = years_post_int, y = mean,
   theme(legend.position = "bottom",
         strip.text = element_text(size = 8))
 
-png("outputs/paper/fig_3.png", height = 8, width = 12, res = 1200, units = "in")
+png("outputs/summary_figs/fig_3.png", height = 8, width = 12, res = 1200, units = "in")
 fig_3
 dev.off()
 
@@ -543,10 +543,10 @@ fig_4b <- ggplot(f4_power, aes(x = years_post_int, y = power,
 
 ## All
 
-png("outputs/paper/fig_4.png", height = 8, width = 18, res = 1200, units = "in")
+png("outputs/summary_figs/fig_4.png", height = 8, width = 18, res = 1200, units = "in")
 fig_4a
 dev.off()
 
-png("outputs/paper/fig_5.png", height = 8, width = 18, res = 1200, units = "in")
+png("outputs/summary_figs/fig_5.png", height = 8, width = 18, res = 1200, units = "in")
 fig_4b
 dev.off()
