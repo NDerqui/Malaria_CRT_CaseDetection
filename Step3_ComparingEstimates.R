@@ -149,7 +149,7 @@ fig_1c_I <- main_estimates %>%
   scale_color_manual(values = carto_pal(name = "Safe")[c(11, 10)]) +
   scale_fill_manual(values = carto_pal(name = "Safe")[c(11, 10)]) +
   scale_x_continuous(breaks = seq(0, sim_length * year, by = year), labels = 0:sim_length) +
-  scale_y_continuous(labels = scales::percent) +
+  scale_y_continuous() +
   labs(x = "Simulation year", y = "True Infection Incidence p.p.day") + theme_bw() +
   theme(legend.position = "bottom", legend.title = element_blank())
 
@@ -280,7 +280,7 @@ fig_2a <- main_estimates %>%
   scale_fill_manual(values = carto_pal(name = "Safe")[c(11, 10)]) +
   scale_x_continuous(breaks = seq(0, sim_length * year, by = year),
                      labels = 0:sim_length) +
-  scale_y_continuous(labels = scales::percent) +
+  scale_y_continuous() +
   labs(x = "Simulation year", y = "Case Incidence p.p.year") +
   theme_bw() +
   theme(legend.position = "bottom",

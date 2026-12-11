@@ -107,7 +107,7 @@ plot_cluster_variability <- function(estimates_df, key_intervention_time, sim_le
     geom_vline(xintercept = key_intervention_time * year, color = "firebrick", linetype = "dashed") +
     scale_color_manual(values = carto_pal(name = "Safe")[c(11, 10)]) +
     scale_x_continuous(breaks = seq(0, sim_length * year, by = year), labels = 0:sim_length) +
-    scale_y_continuous(labels = scales::percent) +
+    scale_y_continuous() +
     labs(x = "Year", y = "Estimate",
          title = paste0(trial_title, ": Cluster variability")) +
     theme_bw() +
@@ -140,7 +140,7 @@ plot_cluster_variability <- function(estimates_df, key_intervention_time, sim_le
     scale_color_manual(values = pop_colors) +
     scale_fill_manual(values  = pop_colors) +
     scale_x_continuous(breaks = seq(0, sim_length * year, by = year), labels = 0:sim_length) +
-    scale_y_continuous(labels = scales::percent) +
+    scale_y_continuous() +
     labs(x = "Year", y = "Estimate", title = title,
          color = "Population", fill = "Population", linetype = "Arm") +
     theme_bw() +
