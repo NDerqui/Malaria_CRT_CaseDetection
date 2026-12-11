@@ -15,8 +15,6 @@ rm(list = ls())
 
 # Packages
 
-# remotes::install_github("mrc-ide/individual@dev")
-# remotes::install_github("JasonRWood/malariasimulation@verbose_simulations")
 library(individual)
 library(malariasimulation)
 

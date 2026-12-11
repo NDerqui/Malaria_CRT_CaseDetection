@@ -7,6 +7,16 @@ The workflow uses the model above, and using helper functions and wrappers, run 
 
 Briefly, the two main scripts are to be used in this order:
 
-1. `rum_sim_script.R`: runs the trial simulation for a control and an intervention arm, allowing to modulate baseline malaria transmission parameters and other parameters to adjust trial design.
+1. `Step1_SimTrial.R`: runs the trial simulation for a control and an intervention arm, allowing to modulate baseline malaria transmission parameters and other parameters to adjust trial design.
 
-2. `trial_analysis_script.R`: reads the data from the previous step; and analyses prevalence, incidence and time-to-infection in control and intervention arms.
+2. `Step2_AnalyseTrial.R`: reads the data from the previous step; and analyses prevalence, incidence and time-to-infection in control and intervention arms.
+
+## Pre-requisites
+
+You will need to install a specific version of [malariasimulation](https://github.com/mrc-ide/malariasimulation) to run the code in this repository with:
+
+`remotes::install_github("mrc-ide/individual@dev")`
+
+`remotes::install_github("JasonRWood/malariasimulation@verbose_simulations")`
+
+NOTE: If you have already installed malariasimulation, you may need to uninstall it first before installing the version above.
