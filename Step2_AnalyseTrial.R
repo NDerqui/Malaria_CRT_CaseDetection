@@ -37,12 +37,12 @@ month <- 30
 
 # Get the list of trial names
 
-names = c("New MDA - Low transmission, seasonal",
-          "New MDA - Med transmission, seasonal",
-          "New MDA - High transmission, seasonal",
-          "New MDA - Low transmission, perennial",
-          "New MDA - Med transmission, perennial",
-          "New MDA - High transmission, perennial")
+names = c("Low transmission, seasonal",
+          "Med transmission, seasonal",
+          "High transmission, seasonal",
+          "Low transmission, perennial",
+          "Med transmission, perennial",
+          "High transmission, perennial")
 
 # Loop for every trial
 
